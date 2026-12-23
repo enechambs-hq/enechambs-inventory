@@ -291,7 +291,6 @@ export interface CreateInventoryDto {
 
 export interface UpdateInventoryDto {
   productName?: string;
-  quantity?: number;
   unit?: InventoryUnit;
   variant?: string;
   costPrice?: number;
@@ -336,6 +335,8 @@ export interface CreateSaleDto {
   customerEmail?: string;
   customerId?: string;
   accountPaidTo: string;
+  /** Same value on every retry of one sale, so the API saves it once. */
+  idempotencyKey?: string;
 }
 
 export interface BulkSaleItemDto {
@@ -355,6 +356,8 @@ export interface BulkSaleDto {
   customerId?: string;
   accountPaidTo: string;
   items: BulkSaleItemDto[];
+  /** Same value on every retry of one sale, so the API saves it once. */
+  idempotencyKey?: string;
 }
 
 export type SaleSubmitPayload =

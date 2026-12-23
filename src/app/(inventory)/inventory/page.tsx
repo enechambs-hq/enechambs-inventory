@@ -97,8 +97,10 @@ export default function InventoryPage() {
     try {
       setSubmitting(true);
       if (editItem) {
-        const { dateAdded: _d, ...updateData } = data;
+        // Stock is left out: the form's figure goes stale as soon as something is sold.
+        const { dateAdded: _d, quantity: _q, ...updateData } = data;
         void _d;
+        void _q;
         await inventoryService.update(editItem.id, updateData);
         toast.success("Product updated successfully");
       } else {

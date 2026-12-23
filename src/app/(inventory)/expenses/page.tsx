@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { format, startOfMonth, startOfYear } from 'date-fns';
+import { format } from 'date-fns';
 import {
   Plus, ChevronLeft, ChevronRight, X, TrendingDown,
   Pencil, Trash2, Settings2, Tag,
@@ -21,12 +21,13 @@ import {
 import { useAuthStore } from '@/store/auth.store';
 import { useExpensesStore } from '@/store/expenses.store';
 import { StatCard } from '@/components/shared/StatCard';
+import { businessDate, startOfBusinessMonth } from '@/lib/business-date';
 
 // ── helpers ──────────────────────────────────────────────
 
-const TODAY = format(new Date(), 'yyyy-MM-dd');
-const MONTH_START = format(startOfMonth(new Date()), 'yyyy-MM-dd');
-const YEAR_START = format(startOfYear(new Date()), 'yyyy-MM-dd');
+const TODAY = businessDate();
+const MONTH_START = startOfBusinessMonth();
+const YEAR_START = `${TODAY.slice(0, 4)}-01-01`;
 
 const TYPE_LABEL: Record<ExpenseCategoryType, string> = {
   overhead: 'Overhead',
