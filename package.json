@@ -7,9 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test \"tests/**/*.test.mts\"",
-    "test:e2e": "playwright test",
-    "test:e2e:install": "playwright install chromium"
+    "test": "node --test \"tests/**/*.test.mts\""
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
@@ -34,7 +32,6 @@
     "zustand": "^5.0.12"
   },
   "devDependencies": {
-    "@playwright/test": "1.63.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20.19.39",
     "@types/react": "^19",

@@ -12,7 +12,7 @@ import { useUsersStore } from '@/store/users.store';
 import { usersService } from '@/lib/services/users.service';
 import { User, UserPerformance, UserRole, ActivityLog } from '@/types';
 import { dashboardService } from '@/lib/services/dashboard.service';
-import { useMediaQuery } from '@/components/storefront/useMediaQuery';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import ModalFrame from '@/components/users/ModalFrame';
 import { ActionTag } from '@/components/activity/ActivityParts';
 import LoadErrorPanel from '@/components/errors/LoadErrorPanel';
