@@ -26,9 +26,9 @@ export function setCapture(fn: CaptureFn | null): void {
 /** Only server faults are incidents. */
 export const shouldReportStatus = (status: number | undefined): boolean => typeof status === 'number' && status >= 500 && status <= 599;
 
-const ID_SEGMENT = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|ENE-[A-Z0-9]{8}|\d+|[0-9a-f]{16,})$/i;
+const ID_SEGMENT = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+|[0-9a-f]{16,})$/i;
 
-/** "/api/v1/admin/storefront-orders/ENE-ABCD2345?x=1" -> "/api/v1/admin/storefront-orders/:id" (no query, no ids). */
+/** "/api/v1/sales/12345?x=1" -> "/api/v1/sales/:id" (no query, no ids). */
 export function routeOf(url: string | undefined): string {
   if (typeof url !== 'string') return '[unknown]';
   const path = url.replace(/^[a-z]+:\/\/[^/]+/i, '').split('?')[0].split('#')[0];
@@ -72,7 +72,7 @@ export interface ApiFailure {
   code?: string;
   /** The correlation id (X-Request-ID), to find the same request in the server logs. */
   requestId?: string;
-  source: 'staff' | 'storefront' | 'proxy' | 'bff';
+  source: 'staff' | 'proxy';
 }
 
 /** Reports a failed API exchange if (and only if) it was a server fault. Returns whether it was sent. */

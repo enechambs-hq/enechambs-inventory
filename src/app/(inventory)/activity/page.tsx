@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { ActivityLog } from '@/types';
 import { dashboardService } from '@/lib/services/dashboard.service';
 import { formatActivityDescription } from '@/lib/utils';
-import { useMediaQuery } from '@/components/storefront/useMediaQuery';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { ActionTag, formatEventTime } from '@/components/activity/ActivityParts';
 import LoadErrorPanel from '@/components/errors/LoadErrorPanel';
 import { appErrorFromStaff } from '@/lib/errors/staff-adapter';

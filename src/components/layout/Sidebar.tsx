@@ -20,9 +20,6 @@ import {
   BarChart2,
   TrendingDown,
   PackagePlus,
-  Megaphone,
-  ShoppingBag,
-  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { useForm } from "react-hook-form";
@@ -60,7 +57,6 @@ const LINK_ICONS: Record<string, LucideIcon> = {
   "/dashboard": LayoutDashboard,
   "/inventory": Package,
   "/sales": ShoppingCart,
-  "/storefront-orders": ShoppingBag,
   "/expenses": TrendingDown,
   "/categories": Tag,
   "/suppliers": Truck,
@@ -68,9 +64,6 @@ const LINK_ICONS: Record<string, LucideIcon> = {
   "/reports": BarChart2,
   "/purchases": PackagePlus,
   "/customers": Contact,
-  "/storefront-customers": Contact,
-  "/promotions/combos": Megaphone,
-  "/storefront-reports": Wallet,
   "/users": Users,
 };
 

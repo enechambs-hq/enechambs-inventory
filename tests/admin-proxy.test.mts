@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { register } from 'node:module';
-import { createCombosApi, type HttpClient } from '../src/lib/combos/combos-api.ts';
 
 // The route imports 'next/server', which bundlers resolve but Node's ESM loader
 // does not (Next ships it as CommonJS without an extension map). This one-line
@@ -50,7 +49,7 @@ const req = (method: string, url: string, init: { headers?: Record<string, strin
 for (const status of [204, 205, 304]) {
   test(`upstream ${status} is returned as ${status} with no body`, async () => {
     stubBackend({ status, headers: { 'content-type': 'application/json', 'transfer-encoding': 'chunked', connection: 'keep-alive' } });
-    const res = await DELETE(req('DELETE', '/api/v1/admin/combos/c/images/i'), ctx('admin', 'combos', 'c', 'images', 'i'));
+    const res = await DELETE(req('DELETE', '/api/v1/users/u'), ctx('users', 'u'));
     assert.equal(res.status, status);
     assert.equal(res.body, null);
     assert.equal(await res.text(), '');
@@ -80,7 +79,7 @@ test('a 204 without a Content-Type does not invent one', async () => {
 // ── everything else is unchanged ──────────────────────────────────────────────
 test('a 200 JSON response keeps its status, body and Content-Type', async () => {
   stubBackend({ status: 200, body: '{"data":[1,2]}', headers: { 'content-type': 'application/json; charset=utf-8' } });
-  const res = await GET(req('GET', '/api/v1/admin/combos?page=2'), ctx('admin', 'combos'));
+  const res = await GET(req('GET', '/api/v1/users?page=2'), ctx('users'));
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('content-type'), 'application/json; charset=utf-8');
   assert.deepEqual(await res.json(), { data: [1, 2] });
@@ -88,15 +87,15 @@ test('a 200 JSON response keeps its status, body and Content-Type', async () => 
 
 test('a 201 keeps its body', async () => {
   stubBackend({ status: 201, body: '{"id":"n"}', headers: { 'content-type': 'application/json' } });
-  const res = await POST(req('POST', '/api/v1/admin/combos', { body: '{"name":"x"}', headers: { 'content-type': 'application/json' } }), ctx('admin', 'combos'));
+  const res = await POST(req('POST', '/api/v1/users', { body: '{"name":"x"}', headers: { 'content-type': 'application/json' } }), ctx('users'));
   assert.equal(res.status, 201);
   assert.deepEqual(await res.json(), { id: 'n' });
 });
 
 test('a backend 409 stays 409 with its error body', async () => {
-  const body = '{"success":false,"message":"A published combo must keep at least one image"}';
+  const body = '{"success":false,"message":"The last active admin cannot be deactivated"}';
   stubBackend({ status: 409, body, headers: { 'content-type': 'application/json' } });
-  const res = await DELETE(req('DELETE', '/api/v1/admin/combos/c/images/i'), ctx('admin', 'combos', 'c', 'images', 'i'));
+  const res = await DELETE(req('DELETE', '/api/v1/users/u'), ctx('users', 'u'));
   assert.equal(res.status, 409);
   assert.equal(await res.text(), body);
 });
@@ -119,15 +118,15 @@ test('a response without a Content-Type still defaults to application/json (exis
 test('the staff Authorization header and Content-Type are forwarded; the path, query and body are unchanged', async () => {
   const calls = stubBackend({ status: 200, body: '{}' });
   await POST(
-    req('POST', '/api/v1/admin/combos/abc/publish?x=1', {
+    req('POST', '/api/v1/users/abc/resend?x=1', {
       headers: { authorization: 'Bearer staff-jwt', 'content-type': 'application/json', cookie: 'secret=1', 'x-other': 'no' },
       body: '{"k":"v"}',
     }),
-    ctx('admin', 'combos', 'abc', 'publish'),
+    ctx('users', 'abc', 'resend'),
   );
   assert.equal(calls.length, 1);
   const url = new URL(calls[0].url);
-  assert.equal(url.pathname, '/api/v1/admin/combos/abc/publish');
+  assert.equal(url.pathname, '/api/v1/users/abc/resend');
   assert.equal(url.searchParams.get('x'), '1');
   const sent = calls[0].init.headers as Headers;
   assert.equal(sent.get('authorization'), 'Bearer staff-jwt');
@@ -144,30 +143,9 @@ test('no Authorization header is invented when the browser sent none', async () 
   assert.equal((calls[0].init.headers as Headers).get('authorization'), null);
 });
 
-// ── the image-delete flow end to end through the proxy ────────────────────────
-test('removing an image: backend 204 through the proxy is a client success, with no follow-up GET', async () => {
-  const calls = stubBackend({ status: 204, headers: { 'content-type': 'application/json' } });
-  // An HttpClient whose transport is the real proxy handler, like axios in the browser.
-  const http: HttpClient = {
-    get: async () => { throw new Error('no GET expected'); },
-    post: async () => { throw new Error('unexpected'); },
-    put: async () => { throw new Error('unexpected'); },
-    patch: async () => { throw new Error('unexpected'); },
-    delete: async (url) => {
-      const res = await DELETE(req('DELETE', `/api/v1${url}`, { headers: { authorization: 'Bearer staff-jwt' } }), ctx(...url.split('/').filter(Boolean)));
-      if (res.status >= 400) throw Object.assign(new Error('failed'), { response: { status: res.status } });
-      return { data: undefined as never, status: res.status };
-    },
-  };
-  await createCombosApi(http).removeImage('c1', 'i1');
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].init.method, 'DELETE');
-  assert.equal(new URL(calls[0].url).pathname, '/api/v1/admin/combos/c1/images/i1');
-});
-
 // ── Phase 1C: bounded upstream, structured failures, no duplicate requests ────
 import { STAFF_API_CLIENT_TIMEOUT_MS, STAFF_PROXY_UPSTREAM_TIMEOUT_MS } from '../src/lib/timeouts.ts';
-import { describeApiError } from '../src/lib/combos/errors.ts';
+import { appErrorFromStaff } from '../src/lib/errors/staff-adapter.ts';
 import { createServer } from 'node:http';
 import axios from 'axios';
 const routeModule = await import('../src/app/api/v1/[...path]/route.ts');
@@ -250,8 +228,8 @@ for (const status of [400, 401, 403, 404, 409, 429, 500, 503]) {
 test('successful requests keep method, authorization, body and content type, in one upstream call', async () => {
   const calls = stubBackend({ status: 201, body: '{"id":"1"}', headers: { 'content-type': 'application/json' } });
   const res = await POST(
-    req('POST', '/api/v1/admin/combos?x=1', { body: '{"name":"A"}', headers: { authorization: 'Bearer tok', 'content-type': 'application/json' } }),
-    ctx('admin', 'combos'),
+    req('POST', '/api/v1/users?x=1', { body: '{"name":"A"}', headers: { authorization: 'Bearer tok', 'content-type': 'application/json' } }),
+    ctx('users'),
   );
   assert.equal(res.status, 201);
   assert.deepEqual(await res.json(), { id: '1' });
@@ -259,7 +237,7 @@ test('successful requests keep method, authorization, body and content type, in 
   assert.equal(calls[0].init.method, 'POST');
   assert.equal(new Headers(calls[0].init.headers).get('authorization'), 'Bearer tok');
   assert.equal(calls[0].init.body, '{"name":"A"}');
-  assert.match(calls[0].url, /\/api\/v1\/admin\/combos\?x=1$/);
+  assert.match(calls[0].url, /\/api\/v1\/users\?x=1$/);
 });
 
 test('the staff axios client waits longer than the proxy and hands back the proxy 504 as a normal API failure', async () => {
@@ -285,9 +263,9 @@ test('the staff axios client waits longer than the proxy and hands back the prox
     assert.equal(error.code === 'ECONNABORTED', false, 'the browser did not give up first');
     assert.equal(error.response.status, 504);
     assert.equal(error.response.data.code, 'UPSTREAM_TIMEOUT');
-    const problem = describeApiError(error);
+    const problem = appErrorFromStaff(error);
     assert.equal(problem.status, 504);
-    assert.equal(problem.message, 'The service took too long to respond');
+    assert.equal(problem.kind, 'timeout');
     assert.equal(calls.length, 1, 'one upstream attempt for one browser request');
   } finally {
     await new Promise((resolve) => server.close(resolve));

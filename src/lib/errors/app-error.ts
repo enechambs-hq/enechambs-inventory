@@ -1,5 +1,5 @@
 /**
- * The one error model for the storefront and the staff application.
+ * The one error model for the staff application.
  *
  * Everything that can fail (an axios call, a customer-API result, a catalogue read, a thrown exception) is turned into an
  * `AppError` by `normalize.ts`. Pages then decide what to show from the KIND, never from raw HTTP details or raw backend

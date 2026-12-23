@@ -2,11 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { register } from 'node:module';
 import { isValidRequestId, resolveRequestId, responseRequestId } from '../src/lib/request-id.ts';
-import { handleStoreRequest } from '../src/lib/server/store-bff.ts';
-import { handleStoreSessionRequest } from '../src/lib/server/store-auth.ts';
-import { storeRequest } from '../src/lib/storefront/store-client.ts';
 import { appErrorFromStaff } from '../src/lib/errors/staff-adapter.ts';
-import { appErrorFromStore } from '../src/lib/errors/store-adapter.ts';
 
 register('data:text/javascript,' + encodeURIComponent("export async function resolve(s,c,n){return n(s==='next/server'?'next/server.js':s,c)}"), import.meta.url);
 const { NextRequest } = await import('next/server.js');
@@ -100,81 +96,7 @@ test('proxy: a 204 carries the id header too', async () => {
   assert.equal(res.headers.get('x-request-id'), ID);
 });
 
-// ── the customer BFF ──────────────────────────────────────────────────────────
-const ENV = { STOREFRONT_ENABLED: 'true', BFF_SHARED_SECRET: 'test-secret-0123456789abcdef0123456789', BACKEND_URL: 'http://backend.test', VERCEL: '1' };
-const BASE = 'https://shop.example.test';
-function backend(answer: { status: number; body?: string; headers?: Record<string, string> }) {
-  const calls: Array<{ headers: Headers }> = [];
-  const f = (async (_u: URL | string, init: RequestInit) => {
-    calls.push({ headers: new Headers(init.headers) });
-    return new Response(answer.body ?? '{}', { status: answer.status, headers: { 'content-type': 'application/json', ...(answer.headers ?? {}) } });
-  }) as unknown as typeof fetch;
-  return { f, calls };
-}
-const get = (headers: Record<string, string> = {}) => new Request(`${BASE}/api/store/storefront/orders`, { method: 'GET', headers: { host: 'shop.example.test', ...headers } });
-
-test('BFF: the id is forwarded to the API and returned to the browser; a bad id is replaced', async () => {
-  const b = backend({ status: 200 });
-  const ok = await handleStoreRequest(get({ 'x-request-id': ID }), ['storefront', 'orders'], { env: ENV, fetch: b.f });
-  assert.equal(b.calls[0].headers.get('x-request-id'), ID);
-  assert.equal(ok.headers.get('x-request-id'), ID);
-  const b2 = backend({ status: 200 });
-  const bad = await handleStoreRequest(get({ 'x-request-id': `${ID}?token=abc` }), ['storefront', 'orders'], { env: ENV, fetch: b2.f });
-  const sent = b2.calls[0].headers.get('x-request-id');
-  assert.equal(isValidRequestId(sent), true);
-  assert.equal(bad.headers.get('x-request-id'), sent);
-  assert.doesNotMatch(String(sent), /token/);
-});
-
-test("BFF: an API error keeps the API's id in the header and the body", async () => {
-  const b = backend({ status: 409, body: JSON.stringify({ success: false, status: 409, code: 'INSUFFICIENT_STOCK', message: 'No stock', requestId: OTHER }), headers: { 'x-request-id': OTHER } });
-  const res = await handleStoreRequest(get({ 'x-request-id': ID }), ['storefront', 'orders'], { env: ENV, fetch: b.f });
-  assert.equal(res.status, 409);
-  assert.equal(res.headers.get('x-request-id'), OTHER);
-  assert.equal((await res.json()).requestId, OTHER);
-});
-
-test("BFF: the layer's own refusals and 502/504 include the id (header and body)", async () => {
-  const off = await handleStoreRequest(get({ 'x-request-id': ID }), ['storefront', 'orders'], { env: { ...ENV, STOREFRONT_ENABLED: 'false' }, fetch: backend({ status: 200 }).f });
-  assert.equal(off.status, 404);
-  assert.equal(off.headers.get('x-request-id'), ID);
-  assert.equal((await off.json()).requestId, ID);
-  const down = await handleStoreRequest(get({ 'x-request-id': ID }), ['storefront', 'orders'], { env: ENV, fetch: (async () => { throw new TypeError('fetch failed'); }) as unknown as typeof fetch });
-  assert.equal(down.status, 502);
-  assert.equal(down.headers.get('x-request-id'), ID);
-  assert.equal((await down.json()).requestId, ID);
-});
-
-test('BFF session handler: a failed login keeps the id on the response header and in the body, with no cookie', async () => {
-  const b = backend({ status: 401, body: JSON.stringify({ success: false, status: 401, code: 'UNAUTHENTICATED', message: 'Invalid credentials', requestId: OTHER }), headers: { 'x-request-id': OTHER } });
-  const req = new Request(`${BASE}/api/store/auth/login`, { method: 'POST', headers: { host: 'shop.example.test', origin: BASE, 'content-type': 'application/json' }, body: '{"email":"a@b.com","password":"x"}' });
-  const res = await handleStoreSessionRequest(req, 'login', { env: ENV, fetch: b.f });
-  assert.equal(res.status, 401);
-  assert.equal(res.headers.get('x-request-id'), OTHER);
-  assert.equal((await res.json()).requestId, OTHER);
-  assert.equal(res.headers.get('set-cookie'), null);
-});
-
-// ── the browser side: StoreFailure and AppError ───────────────────────────────
-test('a failed customer call carries the request id into the shared AppError (correlationId)', async () => {
-  const fetcher = async () => new Response(JSON.stringify({ success: false, status: 500, code: 'INTERNAL_ERROR', message: 'Internal server error', requestId: OTHER }), { status: 500, headers: { 'content-type': 'application/json', 'x-request-id': OTHER } });
-  const r = await storeRequest({ path: 'storefront/orders', parse: () => ({}), fetcher });
-  assert.equal(r.ok, false);
-  if (r.ok) return;
-  assert.equal(r.requestId, OTHER);
-  const e = appErrorFromStore(r, { method: 'GET' });
-  assert.equal(e.correlationId, OTHER);
-  assert.equal(e.kind, 'unexpected');
-  assert.equal(e.message, 'Something went wrong. Please try again.'); // server text never shown for a 5xx
-});
-
-test('a malformed id in a response is dropped, not shown', async () => {
-  const fetcher = async () => new Response(JSON.stringify({ message: 'x', requestId: '<script>' }), { status: 500, headers: { 'content-type': 'application/json', 'x-request-id': 'a b' } });
-  const r = await storeRequest({ path: 'storefront/orders', parse: () => ({}), fetcher });
-  if (r.ok) return assert.fail();
-  assert.equal(r.requestId, undefined);
-});
-
+// ── the browser side ──────────────────────────────────────────────────────────
 test('a staff API error exposes its id as correlationId from the header or the body (axios shape)', () => {
   const viaHeader = { response: { status: 500, data: { message: 'Internal server error' }, headers: { 'x-request-id': OTHER } }, config: { method: 'get' } };
   assert.equal(appErrorFromStaff(viaHeader).correlationId, OTHER);

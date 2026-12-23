@@ -5,8 +5,7 @@ import { useSyncExternalStore } from 'react';
 /**
  * Whether a CSS media query currently matches, kept up to date as the window
  * changes. False on the server and during hydration, so a page that depends on
- * it must not render anything different there that matters (checkout renders
- * only after the client has loaded).
+ * it must not render anything different there that matters.
  */
 export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(

@@ -9,7 +9,6 @@ const store = new Map<string, string>();
 
 const { AxiosError } = await import('axios');
 const { default: api } = await import('../src/lib/api.ts');
-const { storeRequest } = await import('../src/lib/storefront/store-client.ts');
 const { buildMonitoringOptions, scrubEvent, scrubText, tracesSampleRate } = await import('../src/lib/monitoring/config.ts');
 const { reportApiFailure, reportBoundaryError, resetReported, routeOf, setCapture, shouldReportStatus } = await import('../src/lib/monitoring/report.ts');
 
@@ -81,12 +80,12 @@ test('only server faults are incidents; expected 4xx and offline failures never 
 });
 
 test('a 5xx is reported with method, route (no query, no ids), status, code and request id', () => {
-  const sent = reportApiFailure({ status: 500, method: 'get', url: '/admin/storefront-orders/ENE-ABCD2345?token=abc&email=a@b.com', code: 'INTERNAL_ERROR', requestId: ID, source: 'staff' });
+  const sent = reportApiFailure({ status: 500, method: 'get', url: '/sales/12345?token=abc&email=a@b.com', code: 'INTERNAL_ERROR', requestId: ID, source: 'staff' });
   assert.equal(sent, true);
   assert.equal(events.length, 1);
-  assert.deepEqual(events[0].tags, { source: 'staff', 'http.method': 'GET', 'http.route': '/admin/storefront-orders/:id', 'http.status_code': '500', 'error.code': 'INTERNAL_ERROR', requestId: ID });
-  assert.equal(events[0].message, 'API 500 GET /admin/storefront-orders/:id');
-  assert.deepEqual(events[0].fingerprint, ['api-server-error', 'staff', 'GET', '/admin/storefront-orders/:id', '500']);
+  assert.deepEqual(events[0].tags, { source: 'staff', 'http.method': 'GET', 'http.route': '/sales/:id', 'http.status_code': '500', 'error.code': 'INTERNAL_ERROR', requestId: ID });
+  assert.equal(events[0].message, 'API 500 GET /sales/:id');
+  assert.deepEqual(events[0].fingerprint, ['api-server-error', 'staff', 'GET', '/sales/:id', '500']);
   const json = JSON.stringify(events[0]);
   for (const secret of ['ENE-ABCD2345', 'token=abc', 'a@b.com']) assert.ok(!json.includes(secret));
 });
@@ -138,10 +137,10 @@ function respondWith(status: number, data: unknown, headers: Record<string, stri
 
 test('the staff axios client reports a 500 once (with the API request id) and never a 401, 403, 404, 409 or 429', async () => {
   respondWith(500, { success: false, code: 'INTERNAL_ERROR', message: 'Internal server error', requestId: ID }, { 'x-request-id': ID });
-  await api.get('/admin/storefront-orders/ENE-ABCD2345?token=secret').catch(() => {});
+  await api.get('/sales/12345?token=secret').catch(() => {});
   assert.equal(events.length, 1);
   assert.equal(events[0].tags.requestId, ID);
-  assert.equal(events[0].tags['http.route'], '/admin/storefront-orders/:id');
+  assert.equal(events[0].tags['http.route'], '/sales/:id');
   assert.ok(!JSON.stringify(events[0]).includes('secret'));
   for (const status of [401, 403, 404, 409, 429, 400]) {
     respondWith(status, { message: 'x' });
@@ -154,22 +153,4 @@ test('the staff client still passes the original error through unchanged', async
   respondWith(503, { message: 'down' });
   const error = (await api.get('/x').then(() => null, (e: unknown) => e)) as InstanceType<typeof AxiosError>;
   assert.equal(error.response?.status, 503);
-});
-
-test('the customer client reports only server faults, without body, cookies or query', async () => {
-  const fail = (status: number) => async () => new Response(JSON.stringify({ message: 'x', requestId: ID }), { status, headers: { 'content-type': 'application/json', 'x-request-id': ID } });
-  for (const status of [400, 401, 404, 409, 429]) await storeRequest({ path: `storefront/orders/ENE-ABCD2345?e=a@b.com`, parse: () => ({}), fetcher: fail(status) });
-  assert.equal(events.length, 0);
-  await storeRequest({ path: 'storefront/orders/ENE-ABCD2345?e=a@b.com', method: 'POST', body: { password: 'secret' }, parse: () => ({}), fetcher: fail(502) });
-  assert.equal(events.length, 1);
-  assert.equal(events[0].tags.source, 'storefront');
-  assert.equal(events[0].tags['http.route'], '/api/store/storefront/orders/:id');
-  assert.equal(events[0].tags.requestId, ID);
-  const json = JSON.stringify(events[0]);
-  assert.ok(!json.includes('secret') && !json.includes('a@b.com'));
-});
-
-test('a customer-side network failure (no answer) is not an incident', async () => {
-  await storeRequest({ path: 'storefront/orders', parse: () => ({}), fetcher: async () => { throw new TypeError('Failed to fetch'); } });
-  assert.equal(events.length, 0);
 });

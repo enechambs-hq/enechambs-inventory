@@ -50,7 +50,7 @@ const call = (url: string) => api.get(url).then(() => null, (e: unknown) => e);
 
 // ── safe return path ───────────────────────────────────────────────────────────────────────────────────────────────────
 test('return path: in-app paths are kept', () => {
-  for (const p of ['/users', '/users?tab=perf', '/storefront-orders/ab12?x=1#top', '/inventory']) assert.equal(safeReturnPath(p), p);
+  for (const p of ['/users', '/users?tab=perf', '/sales/ab12?x=1#top', '/inventory']) assert.equal(safeReturnPath(p), p);
 });
 
 test('return path: anything that could leave the site or loop is rejected', () => {
@@ -220,7 +220,6 @@ test('admin-only pages are withheld by their route layout, so their requests can
     assert.match(read(layout), /<AccessGate[\s\S]*\{children\}[\s\S]*<\/AccessGate>/, layout);
     assert.doesNotMatch(read(`src/app/(inventory)/${route}/page.tsx`), /useAuthGuard/, `${route} page has no second guard`);
   }
-  for (const f of ['src/components/promotions/AdminOnly.tsx', 'src/components/storefront-orders/OnlineAdminOnly.tsx']) assert.match(read(f), /<AccessGate/, f);
 });
 
 test('the shell renders nothing and sends no request until access is allowed', () => {
