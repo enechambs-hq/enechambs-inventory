@@ -12,6 +12,7 @@ import { monthlyOpeningService } from '@/lib/services/monthlyOpening.service';
 import { SalesReport, StockReport, CategoryReport, ProfitReport, ExpenseSummary, ExpenseCategoryType, MonthlyReport } from '@/types';
 import { StatCard } from '@/components/shared/StatCard';
 import { formatUnit } from '@/lib/utils';
+import { businessDate, daysBefore, startOfBusinessMonth } from '@/lib/business-date';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -22,19 +23,10 @@ function fmtNGN(n: number) {
   return '₦' + Math.round(n).toLocaleString('en-NG');
 }
 
-function isoDate(d: Date) {
-  return d.toISOString().split('T')[0];
-}
-
 function getPresetDates(preset: Preset): { startDate: string; endDate: string } {
-  const end = new Date();
-  if (preset === 'month') {
-    const start = new Date(end.getFullYear(), end.getMonth(), 1);
-    return { startDate: isoDate(start), endDate: isoDate(end) };
-  }
-  const start = new Date();
-  start.setDate(end.getDate() - (preset === '7d' ? 7 : preset === '30d' ? 30 : 90));
-  return { startDate: isoDate(start), endDate: isoDate(end) };
+  const endDate = businessDate();
+  if (preset === 'month') return { startDate: startOfBusinessMonth(), endDate };
+  return { startDate: daysBefore(endDate, preset === '7d' ? 7 : preset === '30d' ? 30 : 90), endDate };
 }
 
 function formatDisplayDate(iso: string) {
