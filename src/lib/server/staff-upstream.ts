@@ -5,7 +5,7 @@
  * Why not `AbortSignal.timeout()` inside `AbortSignal.any()`: Node keeps the sources of an `any()` signal only weakly, so
  * after a garbage collection the timeout can silently never fire and the request hangs until the browser's own limit
  * (reproduced on Node 23: an `any([..., timeout(1000)])` request still pending after 3s). A timer we hold does not have
- * that problem. `AbortSignal.timeout()` alone is fine (the customer BFF uses it that way).
+ * that problem. `AbortSignal.timeout()` alone is fine.
  */
 
 export interface BoundedFetchOptions {

@@ -1,5 +1,5 @@
 /**
- * Request / correlation ids at the Next.js edge (the staff proxy and the customer BFF).
+ * Request / correlation ids at the Next.js edge (the staff proxy).
  *
  * Same rule as the API: an incoming `X-Request-ID` is honoured only when it is a UUID (a fixed, opaque shape that cannot
  * carry a query string, an email or a token); anything else is replaced. The id is forwarded to the API, returned to the

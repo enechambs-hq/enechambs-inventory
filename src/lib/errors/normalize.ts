@@ -159,8 +159,6 @@ interface Facts {
   serverText?: unknown;
   /** Validation messages when the API sent a list. */
   list?: unknown[];
-  /** A message already approved by this app (e.g. the storefront's code table). Used as is. */
-  trusted?: string;
   correlationId?: string;
 }
 
@@ -170,9 +168,7 @@ function build(facts: Facts, options: NormalizeOptions): AppError {
   let details: string[] | undefined;
 
   const mayShowServerText = status !== undefined && AUTHORED_MESSAGE_STATUSES.has(status);
-  if (facts.trusted) {
-    message = facts.trusted;
-  } else if (mayShowServerText) {
+  if (mayShowServerText) {
     const list = (facts.list ?? []).map(safeServerMessage).filter((m): m is string => m !== null).slice(0, 5);
     const single = safeServerMessage(facts.serverText);
     if (list.length > 0) {
@@ -235,66 +231,9 @@ export function fromAxiosError(error: unknown, options: NormalizeOptions = {}): 
   return build({ kind, status, code, ...body, correlationId: findCorrelationId(e.response?.headers, e.response?.data) }, opts);
 }
 
-/** Shape of the customer client's failure (see lib/storefront/store-client.ts); declared here so this module stays import-free. */
-export interface StoreFailureLike {
-  ok: false;
-  kind: string;
-  status: number;
-  code?: string;
-  message: string;
-  requestId?: string;
-}
-
-/** The storefront's own friendly wording for API codes, passed in by the adapter so this module does not import it. */
-export type CodeMessageLookup = (failure: StoreFailureLike) => string | undefined;
-
-export function isStoreFailure(value: unknown): value is StoreFailureLike {
-  return isObject(value) && value.ok === false && typeof value.kind === 'string' && typeof value.status === 'number' && typeof value.message === 'string';
-}
-
-/** A customer-API result (the existing `StoreFailure`). The original object is not changed. */
-export function fromStoreFailure(failure: StoreFailureLike, options: NormalizeOptions = {}, codeMessage?: CodeMessageLookup): AppError {
-  const status = failure.status;
-  let kind: ErrorKind;
-  if (status === 0) kind = 'network';
-  else if (status > 0 && kindFromStatus(status) !== 'unexpected') kind = kindFromStatus(status);
-  else if (failure.kind === 'unauthenticated') kind = 'unauthenticated';
-  else if (failure.kind === 'validation') kind = 'validation';
-  else if (failure.kind === 'conflict') kind = 'conflict';
-  else if (failure.kind === 'not_found') kind = 'not_found';
-  else if (failure.kind === 'rate_limited') kind = 'rate_limited';
-  else if (failure.kind === 'unavailable') kind = 'unavailable';
-  else kind = 'unexpected';
-
-  const code = safeCode(failure.code);
-  const trusted = code ? codeMessage?.(failure) : undefined;
-  return build(
-    { kind, status: status > 0 ? status : undefined, code, trusted, serverText: failure.message, correlationId: findCorrelationId(undefined, { requestId: failure.requestId }) },
-    options,
-  );
-}
-
-/** A catalogue read result (`FailureKind` from lib/storefront/catalogue-client.ts). It is always a GET. */
-export function fromCatalogueFailure(failure: { kind: string; status: number }, options: NormalizeOptions = {}): AppError {
-  const kind: ErrorKind =
-    failure.status === 0
-      ? 'network'
-      : failure.status === 504
-        ? 'timeout'
-        : failure.kind === 'not_found'
-          ? 'not_found'
-          : failure.kind === 'rate_limited'
-            ? 'rate_limited'
-            : failure.kind === 'unavailable'
-              ? 'unavailable'
-              : 'unexpected';
-  return build({ kind, status: failure.status > 0 ? failure.status : undefined }, { method: 'GET', ...options });
-}
-
 /** Any thrown value. Never throws itself and never returns raw exception text. */
 export function normalizeError(error: unknown, options: NormalizeOptions = {}): AppError {
   if (isAppError(error)) return error;
-  if (isStoreFailure(error)) return fromStoreFailure(error, options);
   if (isObject(error) && (isObject(error.response) || isObject(error.config) || error.isAxiosError === true || typeof error.code === 'string')) {
     return fromAxiosError(error, options);
   }

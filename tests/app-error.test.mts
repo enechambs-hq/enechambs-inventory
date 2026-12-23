@@ -2,20 +2,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ERROR_KINDS, FALLBACK_MESSAGES, isAppError, makeAppError } from '../src/lib/errors/app-error.ts';
 import {
-  fromAxiosError, fromCatalogueFailure, fromStoreFailure, isRetryable, kindFromStatus, messageForKind, normalizeError, safeCode, safeServerMessage,
+  fromAxiosError, isRetryable, kindFromStatus, messageForKind, normalizeError, safeCode, safeServerMessage,
 } from '../src/lib/errors/normalize.ts';
-import { appErrorFromStore } from '../src/lib/errors/store-adapter.ts';
 import { appErrorFromStaff } from '../src/lib/errors/staff-adapter.ts';
 import { failed, loaded, loading, viewOf } from '../src/lib/errors/load-state.ts';
 import { panelModel } from '../src/lib/errors/panel-model.ts';
-import { storeRequest, type StoreFailure } from '../src/lib/storefront/store-client.ts';
-import { httpError, networkError } from './combos-support.mts';
+import { httpError, networkError } from './support.mts';
 
 /** An axios-shaped rejection, as the staff client produces it. */
 const axiosFail = (status: number, data: unknown, method = 'get', headers: Record<string, string> = {}) =>
   Object.assign(new Error(`Request failed with status code ${status}`), { isAxiosError: true, config: { method }, response: { status, data, headers } });
 const axiosNoResponse = (code: string, message: string, method = 'get') => Object.assign(new Error(message), { isAxiosError: true, code, config: { method } });
-const storeFail = (kind: StoreFailure['kind'], status: number, message = 'x', code?: string): StoreFailure => ({ ok: false, kind, status, message, ...(code ? { code } : {}) });
 
 // ── every kind and the status mappings ───────────────────────────────────────
 
@@ -106,7 +103,7 @@ test('unsafe server text is replaced: stacks, SQL, paths, HTML, long text, gener
     'ECONNREFUSED 10.0.0.5:5432', '<html>bad gateway</html>', 'x'.repeat(301), 'Bad Request', 'Internal server error', '',
   ];
   for (const text of unsafe) assert.equal(safeServerMessage(text), null, text.slice(0, 30));
-  assert.equal(safeServerMessage('This order can no longer be paid for'), 'This order can no longer be paid for');
+  assert.equal(safeServerMessage('This sale has already been voided'), 'This sale has already been voided');
   const e = fromAxiosError(axiosFail(409, { message: 'duplicate key value violates unique constraint "uq_x"' }, 'post'));
   assert.equal(e.message, FALLBACK_MESSAGES.conflict);
 });
@@ -177,53 +174,14 @@ test('an idempotent POST (a price quote) can be marked retryable by its owner; n
 
 // ── wording with context ─────────────────────────────────────────────────────
 
-test('context fills in neutral, area-specific wording and never mentions promotions', () => {
-  assert.equal(messageForKind('forbidden', { what: 'online orders' }), 'You do not have permission to view online orders.');
+test('context fills in neutral, area-specific wording for the area', () => {
+  assert.equal(messageForKind('forbidden', { what: 'sales' }), 'You do not have permission to view sales.');
   assert.equal(messageForKind('forbidden', { action: 'change' }), 'You do not have permission to make this change.');
-  assert.equal(messageForKind('not_found', { one: 'order' }), 'We could not find that order. It may have been removed.');
-  for (const kind of ERROR_KINDS) assert.doesNotMatch(messageForKind(kind, { what: 'online customers', one: 'customer' }), /combo|promotion/i);
+  assert.equal(messageForKind('not_found', { one: 'sale' }), 'We could not find that sale. It may have been removed.');
+  for (const kind of ERROR_KINDS) assert.doesNotMatch(messageForKind(kind, { what: 'customers', one: 'customer' }), /undefined|null/i);
 });
 
 // ── adapters ─────────────────────────────────────────────────────────────────
-
-test('storefront adapter: kinds, codes and the existing friendly wording', () => {
-  const stock = appErrorFromStore(storeFail('conflict', 409, 'raw api text', 'INSUFFICIENT_STOCK'));
-  assert.deepEqual([stock.kind, stock.status, stock.code, stock.retryable], ['conflict', 409, 'INSUFFICIENT_STOCK', false]);
-  assert.match(stock.message, /just run low or sold out/);
-  assert.equal(appErrorFromStore(storeFail('unauthenticated', 401)).message, 'Please sign in to continue.');
-  assert.equal(appErrorFromStore(storeFail('unavailable', 0, 'We could not reach the service. Please try again.'), { method: 'GET' }).kind, 'network');
-  assert.equal(appErrorFromStore(storeFail('unavailable', 504), { method: 'GET' }).kind, 'timeout');
-  assert.equal(appErrorFromStore(storeFail('unavailable', 502), { method: 'GET' }).retryable, true);
-  assert.equal(appErrorFromStore(storeFail('rate_limited', 429, 'ThrottlerException: Too Many Requests')).message, FALLBACK_MESSAGES.rate_limited);
-  assert.equal(appErrorFromStore(storeFail('error', 403, 'Forbidden resource')).kind, 'forbidden', 'the client has no 403 kind; the status decides');
-  const server = appErrorFromStore(storeFail('error', 500, 'QueryFailedError: relation "x" does not exist'), { method: 'GET' });
-  assert.deepEqual([server.kind, server.message], ['unexpected', FALLBACK_MESSAGES.unexpected]);
-});
-
-test('storefront adapter: a failed write is not retryable, and the original failure object is untouched', () => {
-  const f = storeFail('unavailable', 502);
-  const snapshot = JSON.stringify(f);
-  assert.equal(appErrorFromStore(f, { method: 'POST' }).retryable, false);
-  assert.equal(JSON.stringify(f), snapshot);
-  assert.equal(appErrorFromStore(storeFail('unavailable', 502), { method: 'POST', idempotent: true }).retryable, true);
-});
-
-test('storefront adapter works on a REAL storeRequest failure (network down)', async () => {
-  const result = await storeRequest({ path: 'storefront/orders', parse: () => null, fetcher: async () => { throw new TypeError('Failed to fetch'); } });
-  assert.equal(result.ok, false);
-  if (result.ok) return;
-  const e = appErrorFromStore(result, { method: 'GET' });
-  assert.deepEqual([e.kind, e.retryable], ['network', true]);
-  assert.equal(normalizeError(result, { method: 'GET' }).kind, 'network', 'normalizeError recognises a StoreFailure too');
-});
-
-test('catalogue adapter maps server-side read failures (always a GET)', () => {
-  assert.equal(fromCatalogueFailure({ kind: 'unavailable', status: 503 }).retryable, true);
-  assert.equal(fromCatalogueFailure({ kind: 'unavailable', status: 0 }).kind, 'network');
-  assert.equal(fromCatalogueFailure({ kind: 'not_found', status: 404 }).retryable, false);
-  assert.equal(fromCatalogueFailure({ kind: 'rate_limited', status: 429 }).kind, 'rate_limited');
-  assert.equal(fromCatalogueFailure({ kind: 'error', status: 500 }).kind, 'unexpected');
-});
 
 test('staff adapter: reads the method from the axios config, preserves status and code', () => {
   const read = appErrorFromStaff(axiosFail(503, { message: 'x' }, 'get'));
@@ -251,10 +209,10 @@ test('panel model: retry only when safe AND a handler exists; reference only whe
   const transient = normalizeError(networkError(), { method: 'GET' });
   assert.equal(panelModel(transient, { hasRetryHandler: true }).showRetry, true);
   assert.equal(panelModel(transient, { hasRetryHandler: false }).showRetry, false);
-  const forbidden = normalizeError(httpError(403, 'Forbidden resource'), { method: 'GET', what: 'online orders' });
+  const forbidden = normalizeError(httpError(403, 'Forbidden resource'), { method: 'GET', what: 'sales' });
   const m = panelModel(forbidden, { hasRetryHandler: true });
   assert.equal(m.showRetry, false);
-  assert.equal(m.message, 'You do not have permission to view online orders.');
+  assert.equal(m.message, 'You do not have permission to view sales.');
   assert.equal(m.reference, null);
   const write = normalizeError(axiosFail(503, {}, 'post'), {});
   assert.equal(panelModel(write, { hasRetryHandler: true }).showRetry, false);
@@ -296,8 +254,8 @@ test('a validation list drops only the unsafe entries and keeps the useful ones'
 
 test('ordinary API sentences are still shown', () => {
   for (const text of [
-    'This order can no longer be paid for', 'Total quantity cannot be lower than the 5 units already allocated', 'name must be longer than or equal to 2 characters',
-    'Add at least one item to "What\'s included" before publishing this combo', 'A record with these details already exists', 'A combo can have at most 8 images',
+    'This sale has already been voided', 'Total quantity cannot be lower than the 5 units already allocated', 'name must be longer than or equal to 2 characters',
+    'Enter a quantity of at least 1', 'A record with these details already exists', 'A category with this name already exists',
     'Slug must use lowercase letters and numbers separated by single hyphens', 'Price must not be less than 0.01', 'The start date is after the end date.',
   ]) {
     assert.equal(safeServerMessage(text), text);

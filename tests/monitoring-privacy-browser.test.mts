@@ -7,11 +7,11 @@ import { test } from 'node:test';
  * Our scrubbers (`beforeSend`) are switched off so the test proves the SDK's own configuration. A control run with
  * Sentry v11's defaults shows the same harness sees that data when collection is left unset.
  */
-const loc = { href: 'https://app.example.com/storefront-orders?email=ada.obi@example.com&token=QUERY_SECRET_TOKEN_321#frag', pathname: '/storefront-orders', search: '?email=ada.obi@example.com&token=QUERY_SECRET_TOKEN_321', origin: 'https://app.example.com', host: 'app.example.com', hostname: 'app.example.com', protocol: 'https:' };
+const loc = { href: 'https://app.example.com/customers?email=ada.obi@example.com&token=QUERY_SECRET_TOKEN_321#frag', pathname: '/customers', search: '?email=ada.obi@example.com&token=QUERY_SECRET_TOKEN_321', origin: 'https://app.example.com', host: 'app.example.com', hostname: 'app.example.com', protocol: 'https:' };
 const g = globalThis as Record<string, unknown>;
 g.window = g;
 g.location = loc;
-g.document = { referrer: 'https://shop.example.com/cart?secret=REFERRER_SECRET_999', cookie: 'ene_cust=COOKIE_SECRET_VALUE_123', addEventListener() {}, removeEventListener() {}, location: loc, documentElement: {}, visibilityState: 'visible' };
+g.document = { referrer: 'https://ref.example.com/page?secret=REFERRER_SECRET_999', cookie: 'ene_cust=COOKIE_SECRET_VALUE_123', addEventListener() {}, removeEventListener() {}, location: loc, documentElement: {}, visibilityState: 'visible' };
 Object.defineProperty(g, 'navigator', { value: { userAgent: 'UA_SECRET_AGENT/1.0', language: 'en-NG', languages: ['en-NG'] }, configurable: true });
 g.addEventListener = () => {};
 g.removeEventListener = () => {};
