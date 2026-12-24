@@ -1,4 +1,4 @@
-import { Pencil, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ClipboardCheck, Pencil, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Category, InventoryItem, UserRole } from '@/types';
 import { formatUnit } from '@/lib/utils';
 
@@ -12,6 +12,7 @@ interface Props {
   total: number;
   showPagination: boolean;
   onEdit: (item: InventoryItem) => void;
+  onCorrectStock: (item: InventoryItem) => void;
   onDelete: (id: string) => void;
   onPageChange: (page: number) => void;
 }
@@ -28,6 +29,7 @@ export default function InventoryTable({
   total,
   showPagination,
   onEdit,
+  onCorrectStock,
   onDelete,
   onPageChange,
 }: Props) {
@@ -132,6 +134,14 @@ export default function InventoryTable({
                               className="p-1.5 rounded-lg text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors"
                             >
                               <Pencil size={14} />
+                            </button>
+                            <button
+                              onClick={() => onCorrectStock(item)}
+                              title="Correct stock"
+                              aria-label={`Correct stock for ${item.productName}`}
+                              className="p-1.5 rounded-lg text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors"
+                            >
+                              <ClipboardCheck size={14} />
                             </button>
                             <button
                               onClick={() => onDelete(item.id)}
