@@ -141,7 +141,7 @@ export default function InventoryForm({ defaultValues, onSubmit, isLoading, onCa
             <p className={`${inputClass} bg-muted/40`}>
               {defaultValues.quantity} {defaultValues.unit}
             </p>
-            <p className="text-xs text-muted-foreground">Changes when you record a sale or restock</p>
+            <p className="text-xs text-muted-foreground">Changes with sales and restocks. To fix a wrong count, use Correct stock in the product list.</p>
           </div>
         ) : (
           <div className="space-y-1">
