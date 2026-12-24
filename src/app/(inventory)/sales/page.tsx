@@ -17,6 +17,7 @@ import { SaleTransaction, SaleSubmitPayload, UserRole, MonthlySummary } from '@/
 import { useAuthStore } from '@/store/auth.store';
 import SaleForm from '@/components/shared/SaleForm';
 import { StatCard } from '@/components/shared/StatCard';
+import { lockReceiptHtml } from '@/lib/receipt-document';
 
 type ActiveTab = 'all' | 'mine';
 
@@ -324,7 +325,12 @@ export default function SalesPage() {
         toast.error('Discounts above 5% require an admin.');
         return;
       }
-      const message = err.response?.data?.message || 'Something went wrong';
+      // No answer, or one from in front of the API: the sale may or may not have been saved.
+      if (!err.response || (err.response.status ?? 0) >= 500) {
+        toast.error('We could not confirm the sale was saved. Press Record Sale again: it will not be recorded twice.');
+        return;
+      }
+      const message = err.response.data?.message || 'Something went wrong';
       toast.error(Array.isArray(message) ? message[0] : message);
     } finally {
       setSubmitting(false);
@@ -332,12 +338,18 @@ export default function SalesPage() {
   };
 
   const handleViewReceipt = async (transactionId: string) => {
+    // Opened before the request: browsers block a tab opened after waiting for one.
+    const tab = window.open('', '_blank');
+    if (!tab) {
+      toast.error('Your browser blocked the receipt. Allow pop-ups for this site and try again.');
+      return;
+    }
     try {
       const html = await salesService.getReceipt(transactionId);
-      const blob = new Blob([html], { type: 'text/html' });
-      window.open(URL.createObjectURL(blob), '_blank');
+      tab.location.href = URL.createObjectURL(new Blob([lockReceiptHtml(html)], { type: 'text/html' }));
     } catch {
-      // fail silently
+      tab.close();
+      toast.error('Could not load the receipt. Please try again.');
     }
   };
 

@@ -10,6 +10,7 @@ import { categoriesService } from "@/lib/services/categories.service";
 import { dashboardService } from "@/lib/services/dashboard.service";
 import { InventoryItem, CreateInventoryDto, UserRole, Category, DailySummary, StockValueResponse } from "@/types";
 import InventoryForm from "@/components/shared/InventoryForm";
+import CorrectStockModal from "@/components/inventory/CorrectStockModal";
 import LowStockAlert from "@/components/inventory/LowStockAlert";
 import InventoryFilters from "@/components/inventory/InventoryFilters";
 import InventoryTable from "@/components/inventory/InventoryTable";
@@ -34,6 +35,7 @@ export default function InventoryPage() {
   const [activeFilter, setActiveFilter] = useState<ActiveFilter>("all");
   const [modalOpen, setModalOpen] = useState(false);
   const [editItem, setEditItem] = useState<InventoryItem | null>(null);
+  const [correctItem, setCorrectItem] = useState<InventoryItem | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [stockLevels, setStockLevels] = useState<{
     total: number;
@@ -78,6 +80,11 @@ export default function InventoryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const fetchFiltered = () =>
+    inventoryService
+      .getAll({ limit: stockLevels?.total ?? 500, productName: search })
+      .then((data) => setFilterSnapshot(data.data));
+
   useEffect(() => {
     if (activeFilter === "all") {
       setFilterSnapshot(null);
@@ -85,9 +92,7 @@ export default function InventoryPage() {
     }
     setIsFilterLoading(true);
     setFilterPage(1);
-    inventoryService
-      .getAll({ limit: stockLevels?.total ?? 500, productName: search })
-      .then((data) => setFilterSnapshot(data.data))
+    fetchFiltered()
       .catch(() => setFilterSnapshot([]))
       .finally(() => setIsFilterLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -97,8 +102,10 @@ export default function InventoryPage() {
     try {
       setSubmitting(true);
       if (editItem) {
-        const { dateAdded: _d, ...updateData } = data;
+        // Stock is left out: the form's figure goes stale as soon as something is sold.
+        const { dateAdded: _d, quantity: _q, ...updateData } = data;
         void _d;
+        void _q;
         await inventoryService.update(editItem.id, updateData);
         toast.success("Product updated successfully");
       } else {
@@ -119,6 +126,49 @@ export default function InventoryPage() {
       } else {
         const msg = err.response?.data?.message || "Something went wrong";
         toast.error(Array.isArray(msg) ? msg[0] : msg);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const refreshStock = () => {
+    fetchInventory();
+    if (activeFilter !== "all") fetchFiltered().catch(() => {});
+    inventoryService.getStockLevels().then(setStockLevels).catch(() => {});
+    inventoryService.getLowStockAlerts().then(setLowStock).catch(() => {});
+    inventoryService.getStockValue().then(setStockValue).catch(() => {});
+  };
+
+  const handleCorrectStock = async (quantity: number, reason: string) => {
+    if (!correctItem) return;
+    try {
+      setSubmitting(true);
+      await inventoryService.correctStock(correctItem.id, {
+        quantity,
+        expectedQuantity: correctItem.quantity,
+        reason,
+      });
+      toast.success(`${correctItem.productName} stock corrected`);
+      setCorrectItem(null);
+      refreshStock();
+    } catch (error) {
+      const { response } = error as {
+        response?: { status?: number; data?: { message?: string | string[] } };
+      };
+      const status = response?.status ?? 0;
+      const msg = response?.data?.message;
+      if (status >= 400 && status < 500) {
+        toast.error((Array.isArray(msg) ? msg[0] : msg) || "Could not correct the stock");
+        // The count was made against a figure that has moved: start again from the new one.
+        if (status === 409) {
+          setCorrectItem(null);
+          refreshStock();
+        }
+      } else {
+        // It may have been saved. Retrying is safe: the API refuses it if stock has moved.
+        toast.error("Could not confirm the correction. Check the stock before trying again.");
+        refreshStock();
       }
     } finally {
       setSubmitting(false);
@@ -253,9 +303,19 @@ export default function InventoryPage() {
           setEditItem(item);
           setModalOpen(true);
         }}
+        onCorrectStock={setCorrectItem}
         onDelete={handleDelete}
         onPageChange={isFiltered ? setFilterPage : setPage}
       />
+
+      {correctItem && (
+        <CorrectStockModal
+          item={correctItem}
+          isSaving={submitting}
+          onSubmit={handleCorrectStock}
+          onCancel={() => setCorrectItem(null)}
+        />
+      )}
 
       {/* Modal */}
       {modalOpen && (

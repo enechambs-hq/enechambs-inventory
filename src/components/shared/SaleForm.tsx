@@ -11,7 +11,8 @@ import { BulkSaleDto, CreateSaleDto, InventoryItem, SaleSubmitPayload, Vendor } 
 import { computeFinalPrice } from '@/lib/utils';
 import { inventoryService } from '@/lib/services/inventory.service';
 import { dashboardService } from '@/lib/services/dashboard.service';
-import { format } from 'date-fns';
+import { businessDate } from '@/lib/business-date';
+import { toLocalPhone } from '@/lib/phone';
 
 type CartRow = {
   id: string;
@@ -57,6 +58,8 @@ export default function SaleForm({ onSubmit, isLoading, onCancel }: Props) {
   const [loadingInventory, setLoadingInventory] = useState(true);
   const [cart, setCart] = useState<CartRow[]>([newRow()]);
   const [cartError, setCartError] = useState<string | null>(null);
+  // One key for as long as the form is open, so pressing Record Sale again after an error cannot save the sale twice.
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
 
   const [suggestions, setSuggestions] = useState<Vendor[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -89,7 +92,7 @@ export default function SaleForm({ onSubmit, isLoading, onCancel }: Props) {
     formState: { errors },
   } = useForm<CustomerFormInput, unknown, CustomerFormOutput>({
     resolver: zodResolver(customerSchema),
-    defaultValues: { date: format(new Date(), 'yyyy-MM-dd') },
+    defaultValues: { date: businessDate() },
   });
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -116,7 +119,7 @@ export default function SaleForm({ onSubmit, isLoading, onCancel }: Props) {
   const handleSelectCustomer = (c: Vendor) => {
     setValue('customerName', c.customerName, { shouldValidate: true });
     setValue('customerId', c.id);
-    phoneField.onChange(c.customerPhone ?? '');
+    setValue('customerPhone', toLocalPhone(c.customerPhone), { shouldValidate: true });
     setValue('customerEmail', c.customerEmail ?? '');
     setSuggestions([]);
     setShowSuggestions(false);
@@ -198,6 +201,7 @@ export default function SaleForm({ onSubmit, isLoading, onCancel }: Props) {
           customerEmail: customerData.customerEmail,
           customerId: customerData.customerId,
           accountPaidTo: customerData.accountPaidTo,
+          idempotencyKey,
         } as CreateSaleDto,
       });
     } else {
@@ -215,6 +219,7 @@ export default function SaleForm({ onSubmit, isLoading, onCancel }: Props) {
             quantity: r.quantity,
             discountAmount: r.discountAmount,
           })),
+          idempotencyKey,
         } as BulkSaleDto,
       });
     }
@@ -282,7 +287,7 @@ export default function SaleForm({ onSubmit, isLoading, onCancel }: Props) {
                 }}
                 onPaste={(e) => {
                   e.preventDefault();
-                  const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 11);
+                  const pasted = toLocalPhone(e.clipboardData.getData('text')).slice(0, 11);
                   phoneField.onChange(pasted);
                 }}
               />
@@ -322,7 +327,7 @@ export default function SaleForm({ onSubmit, isLoading, onCancel }: Props) {
           {/* Date */}
           <div className="space-y-1">
             <label className="text-sm font-medium">Date</label>
-            <input {...register('date')} type="date" max={new Date().toISOString().split('T')[0]} className={inputCls} />
+            <input {...register('date')} type="date" max={businessDate()} className={inputCls} />
             {errors.date && <p className="text-xs text-destructive">{errors.date.message}</p>}
           </div>
         </div>

@@ -82,6 +82,14 @@ export const inventoryService = {
     return response.data;
   },
 
+  /** Refused with 409 if stock is no longer `expectedQuantity`. */
+  correctStock: async (
+    id: string,
+    data: { quantity: number; expectedQuantity: number; reason: string },
+  ): Promise<void> => {
+    await api.patch(`/inventory/${id}/correct-stock`, data);
+  },
+
   getStockLevels: async () => {
     const response = await api.get<{ total: number; available: number; outOfStock: number }>(
       '/inventory/stock-levels'

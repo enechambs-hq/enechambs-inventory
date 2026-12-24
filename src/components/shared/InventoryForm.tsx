@@ -135,18 +135,28 @@ export default function InventoryForm({ defaultValues, onSubmit, isLoading, onCa
         )}
 
         {/* Quantity */}
-        <div className="space-y-1">
-          <label className={labelClass}>Quantity</label>
-          <NumericInput
-            value={qtyField.value}
-            onChange={(v) => qtyField.onChange(v)}
-            onBlur={qtyField.onBlur}
-            name={qtyField.name}
-            decimals={false}
-            className={inputClass}
-          />
-          {errors.quantity && <p className={errorClass}>{errors.quantity.message}</p>}
-        </div>
+        {defaultValues ? (
+          <div className="space-y-1">
+            <p className={labelClass}>Quantity in stock</p>
+            <p className={`${inputClass} bg-muted/40`}>
+              {defaultValues.quantity} {defaultValues.unit}
+            </p>
+            <p className="text-xs text-muted-foreground">Changes with sales and restocks. To fix a wrong count, use Correct stock in the product list.</p>
+          </div>
+        ) : (
+          <div className="space-y-1">
+            <label className={labelClass}>Quantity</label>
+            <NumericInput
+              value={qtyField.value}
+              onChange={(v) => qtyField.onChange(v)}
+              onBlur={qtyField.onBlur}
+              name={qtyField.name}
+              decimals={false}
+              className={inputClass}
+            />
+            {errors.quantity && <p className={errorClass}>{errors.quantity.message}</p>}
+          </div>
+        )}
 
         {/* Unit */}
         <div className="space-y-1">
